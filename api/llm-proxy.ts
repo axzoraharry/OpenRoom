@@ -6,15 +6,19 @@
  * build has no such middleware, so this serverless function provides the same
  * behaviour: it forwards the request to the URL in the `X-LLM-Target-URL` header.
  *
+ * Uses the classic Node.js (req, res) handler signature, which Vercel Functions use.
+ *
  * Safety: only public http(s) hosts are allowed (no localhost / private / link-local
- * addresses), redirects are not followed, and hop-by-hop headers are stripped.
+ * addresses) and hop-by-hop / platform headers are stripped.
  */
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
+import { Readable } from 'node:stream';
 
 export const config = { maxDuration: 60 };
 
-const SKIP_REQUEST_HEADERS = new Set([
+const SKIP_REQUEST_HEADERS = [
   'host',
   'connection',
   'content-length',
@@ -24,18 +28,12 @@ const SKIP_REQUEST_HEADERS = new Set([
   'cookie',
   'origin',
   'referer',
-  'x-forwarded-for',
-  'x-forwarded-host',
-  'x-forwarded-proto',
-  'x-real-ip',
   'forwarded',
-]);
+];
 
-function json(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  });
+function sendJson(res: ServerResponse, status: number, body: unknown): void {
+  res.writeHead(status, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify(body));
 }
 
 function isPrivateIp(ip: string): boolean {
@@ -87,40 +85,81 @@ async function validateTarget(raw: string): Promise<URL | string> {
   return url;
 }
 
-export default async function handler(req: Request): Promise<Response> {
-  if (req.method === 'OPTIONS') return new Response(null, { status: 204 });
+function readBody(req: IncomingMessage): Promise<Buffer> {
+  const parsed = (req as IncomingMessage & { body?: unknown }).body;
+  if (parsed !== undefined && parsed !== null) {
+    // Vercel may pre-parse JSON bodies
+    if (Buffer.isBuffer(parsed)) return Promise.resolve(parsed);
+    if (typeof parsed === 'string') return Promise.resolve(Buffer.from(parsed));
+    return Promise.resolve(Buffer.from(JSON.stringify(parsed)));
+  }
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (c: Buffer) => chunks.push(c));
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
 
-  const targetRaw = req.headers.get('x-llm-target-url');
-  if (!targetRaw) return json(400, { error: 'Missing X-LLM-Target-URL header' });
+export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const method = (req.method || 'GET').toUpperCase();
+  if (method === 'OPTIONS') {
+    res.writeHead(204);
+    res.end();
+    return;
+  }
+
+  const rawTarget = req.headers['x-llm-target-url'];
+  const targetRaw = Array.isArray(rawTarget) ? rawTarget[0] : rawTarget;
+  if (!targetRaw) {
+    sendJson(res, 400, { error: 'Missing X-LLM-Target-URL header' });
+    return;
+  }
 
   const target = await validateTarget(targetRaw);
-  if (typeof target === 'string') return json(400, { error: target });
+  if (typeof target === 'string') {
+    sendJson(res, 400, { error: target });
+    return;
+  }
 
-  const headers = new Headers();
-  req.headers.forEach((val, key) => {
+  const headers: Record<string, string> = {};
+  for (const [key, val] of Object.entries(req.headers)) {
     const k = key.toLowerCase();
-    if (SKIP_REQUEST_HEADERS.has(k) || k.startsWith('x-vercel-')) return;
-    if (k.startsWith('x-custom-')) {
-      headers.set(k.slice('x-custom-'.length), val);
-    } else {
-      headers.set(k, val);
+    if (typeof val !== 'string') continue;
+    if (
+      SKIP_REQUEST_HEADERS.includes(k) ||
+      k.startsWith('x-vercel-') ||
+      k.startsWith('x-forwarded-')
+    ) {
+      continue;
     }
-  });
+    if (k.startsWith('x-custom-')) {
+      headers[k.slice('x-custom-'.length)] = val;
+    } else {
+      headers[k] = val;
+    }
+  }
 
-  const hasBody = req.method !== 'GET' && req.method !== 'HEAD';
+  const hasBody = method !== 'GET' && method !== 'HEAD';
   try {
+    const body = hasBody ? await readBody(req) : undefined;
     const upstream = await fetch(target, {
-      method: req.method,
+      method,
       headers,
-      body: hasBody ? await req.arrayBuffer() : undefined,
+      body: body && body.length > 0 ? body : undefined,
       redirect: 'manual',
     });
-    const respHeaders = new Headers();
     const ct = upstream.headers.get('content-type');
-    if (ct) respHeaders.set('Content-Type', ct);
-    respHeaders.set('Cache-Control', 'no-store');
-    return new Response(upstream.body, { status: upstream.status, headers: respHeaders });
+    res.writeHead(upstream.status, {
+      'Content-Type': ct || 'application/json',
+      'Cache-Control': 'no-store',
+    });
+    if (upstream.body) {
+      Readable.fromWeb(upstream.body as import('node:stream/web').ReadableStream).pipe(res);
+    } else {
+      res.end(Buffer.from(await upstream.arrayBuffer()));
+    }
   } catch (err) {
-    return json(502, { error: err instanceof Error ? err.message : String(err) });
+    sendJson(res, 502, { error: err instanceof Error ? err.message : String(err) });
   }
 }
