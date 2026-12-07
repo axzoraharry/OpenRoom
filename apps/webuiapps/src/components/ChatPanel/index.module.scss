@@ -471,4 +471,9 @@
     width: 100%;
     min-width: 0;
   }
+
+  /* Keep the message box clear of the phone's gesture bar / home indicator. */
+  .inputArea {
+    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  }
 }

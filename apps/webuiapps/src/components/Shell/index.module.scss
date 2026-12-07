@@ -553,12 +553,18 @@
 
 /* ---- Mobile: keep the bottom toolbar centred (chat is full-screen anyway) ---- */
 @media (max-width: 768px) {
-  .bottomBar.chatOpen {
-    transform: translateX(-50%);
+  /* The chat is full-screen on a phone, so the dock and the + button would sit
+     on top of its message box (they are fixed at the bottom with a higher
+     z-index). Hide them while the chat is open; the chat's Minimize button
+     brings the desktop and the dock back. */
+  .bottomBar.chatOpen,
+  .addBtn.chatOpen {
+    display: none;
   }
 
-  .addBtn.chatOpen {
-    left: calc(50% - 140px);
+  .bottomBar {
+    max-width: calc(100vw - 24px);
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
   }
 
   .desktop {
