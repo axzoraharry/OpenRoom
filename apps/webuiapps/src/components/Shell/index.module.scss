@@ -550,3 +550,18 @@
   font-size: 13px;
   line-height: 1.4;
 }
+
+/* ---- Mobile: keep the bottom toolbar centred (chat is full-screen anyway) ---- */
+@media (max-width: 768px) {
+  .bottomBar.chatOpen {
+    transform: translateX(-50%);
+  }
+
+  .addBtn.chatOpen {
+    left: calc(50% - 140px);
+  }
+
+  .desktop {
+    padding: 16px;
+  }
+}

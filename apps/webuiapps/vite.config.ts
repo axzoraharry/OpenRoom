@@ -19,7 +19,7 @@ const MODS_FILE = resolve(os.homedir(), '.openroom', 'mods.json');
 
 /** LLM config persistence plugin — reads/writes config to ~/.openroom/config.json */
 function llmConfigPlugin(): Plugin {
-  return {
+  const plugin: Plugin = {
     name: 'llm-config',
     configureServer(server) {
       server.middlewares.use('/api/llm-config', (req, res) => {
@@ -66,7 +66,19 @@ function llmConfigPlugin(): Plugin {
         res.end(JSON.stringify({ error: 'Method not allowed' }));
       });
     },
+    configurePreviewServer(server) {
+      // Serve the same dev APIs (LLM proxy, session storage, configs) from `vite preview`,
+      // so a production build can be hosted with a plain Node process.
+      const self = plugin as unknown as { configureServer?: unknown };
+      const dev = self.configureServer;
+      const fn =
+        typeof dev === 'function' ? dev : (dev as { handler?: unknown } | undefined)?.handler;
+      if (typeof fn === 'function') {
+        fn.call(plugin, server);
+      }
+    },
   };
+  return plugin;
 }
 
 /**
@@ -75,7 +87,7 @@ function llmConfigPlugin(): Plugin {
  * Supports GET, POST, DELETE.
  */
 function sessionDataPlugin(): Plugin {
-  return {
+  const plugin: Plugin = {
     name: 'session-data',
     configureServer(server) {
       server.middlewares.use('/api/session-data', (req, res) => {
@@ -231,12 +243,24 @@ function sessionDataPlugin(): Plugin {
         }
       });
     },
+    configurePreviewServer(server) {
+      // Serve the same dev APIs (LLM proxy, session storage, configs) from `vite preview`,
+      // so a production build can be hosted with a plain Node process.
+      const self = plugin as unknown as { configureServer?: unknown };
+      const dev = self.configureServer;
+      const fn =
+        typeof dev === 'function' ? dev : (dev as { handler?: unknown } | undefined)?.handler;
+      if (typeof fn === 'function') {
+        fn.call(plugin, server);
+      }
+    },
   };
+  return plugin;
 }
 
 /** Debug log plugin — writes browser logs to logs/debug-*.log */
 function logServerPlugin(): Plugin {
-  return {
+  const plugin: Plugin = {
     name: 'log-server',
     configureServer(server) {
       const logDir = join(__dirname, 'logs');
@@ -249,12 +273,24 @@ function logServerPlugin(): Plugin {
         console.log(`\n  [DebugLog] Writing to: ${logFile}\n`);
       });
     },
+    configurePreviewServer(server) {
+      // Serve the same dev APIs (LLM proxy, session storage, configs) from `vite preview`,
+      // so a production build can be hosted with a plain Node process.
+      const self = plugin as unknown as { configureServer?: unknown };
+      const dev = self.configureServer;
+      const fn =
+        typeof dev === 'function' ? dev : (dev as { handler?: unknown } | undefined)?.handler;
+      if (typeof fn === 'function') {
+        fn.call(plugin, server);
+      }
+    },
   };
+  return plugin;
 }
 
 /** LLM API proxy plugin — resolves browser CORS restrictions */
 function llmProxyPlugin(): Plugin {
-  return {
+  const plugin: Plugin = {
     name: 'llm-proxy',
     configureServer(server) {
       server.middlewares.use('/api/llm-proxy', async (req, res) => {
@@ -316,12 +352,24 @@ function llmProxyPlugin(): Plugin {
         });
       });
     },
+    configurePreviewServer(server) {
+      // Serve the same dev APIs (LLM proxy, session storage, configs) from `vite preview`,
+      // so a production build can be hosted with a plain Node process.
+      const self = plugin as unknown as { configureServer?: unknown };
+      const dev = self.configureServer;
+      const fn =
+        typeof dev === 'function' ? dev : (dev as { handler?: unknown } | undefined)?.handler;
+      if (typeof fn === 'function') {
+        fn.call(plugin, server);
+      }
+    },
   };
+  return plugin;
 }
 
 /** Generic JSON file persistence plugin factory */
 function jsonFilePlugin(name: string, apiPath: string, filePath: string): Plugin {
-  return {
+  const plugin: Plugin = {
     name,
     configureServer(server) {
       server.middlewares.use(apiPath, (req, res) => {
@@ -366,7 +414,19 @@ function jsonFilePlugin(name: string, apiPath: string, filePath: string): Plugin
         res.end(JSON.stringify({ error: 'Method not allowed' }));
       });
     },
+    configurePreviewServer(server) {
+      // Serve the same dev APIs (LLM proxy, session storage, configs) from `vite preview`,
+      // so a production build can be hosted with a plain Node process.
+      const self = plugin as unknown as { configureServer?: unknown };
+      const dev = self.configureServer;
+      const fn =
+        typeof dev === 'function' ? dev : (dev as { handler?: unknown } | undefined)?.handler;
+      if (typeof fn === 'function') {
+        fn.call(plugin, server);
+      }
+    },
   };
+  return plugin;
 }
 
 const config = ({ mode }: ConfigEnv): UserConfigExport => {

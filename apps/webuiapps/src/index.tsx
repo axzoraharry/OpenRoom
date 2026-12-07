@@ -4,6 +4,9 @@ import rootRouter from '@/routers';
 
 import './common.scss';
 import { initI18n } from './i18';
+import { installStaticApiShim } from './lib/staticApiShim';
+
+installStaticApiShim();
 
 declare const __ROUTER_BASE__: string;
 

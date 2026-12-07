@@ -1,0 +1,7 @@
+node_modules
+.git
+apps/webuiapps/dist
+apps/webuiapps/logs
+**/logs
+.turbo
+e2e

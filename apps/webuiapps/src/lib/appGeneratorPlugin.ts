@@ -224,7 +224,7 @@ interface AppGeneratorOptions {
 export function appGeneratorPlugin(options: AppGeneratorOptions): Plugin {
   let viteServer: import('vite').ViteDevServer | null = null;
 
-  return {
+  const plugin: Plugin = {
     name: 'app-generator',
     configureServer(server) {
       viteServer = server;
@@ -426,5 +426,17 @@ export function appGeneratorPlugin(options: AppGeneratorOptions): Plugin {
         });
       });
     },
+    configurePreviewServer(server) {
+      // Serve the same dev APIs (LLM proxy, session storage, configs) from `vite preview`,
+      // so a production build can be hosted with a plain Node process.
+      const self = plugin as unknown as { configureServer?: unknown };
+      const dev = self.configureServer;
+      const fn =
+        typeof dev === 'function' ? dev : (dev as { handler?: unknown } | undefined)?.handler;
+      if (typeof fn === 'function') {
+        fn.call(plugin, server);
+      }
+    },
   };
+  return plugin;
 }
